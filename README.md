@@ -4,7 +4,7 @@ A reproducible CPU/MPS benchmark for planar two-link reaching under MuJoCo model
 
 ## Install and run
 
-Use Python 3.11+ (the current project setup targets this version). On an Apple Silicon Mac, PyTorch may use MPS; training falls back to CPU automatically.
+Use Python 3.11+ (the current project setup targets this version). Training device selection supports CUDA, Apple MPS, and CPU, with automatic fallback when the requested accelerator is unavailable.
 
 ```bash
 python3.11 -m venv .venv
@@ -14,11 +14,14 @@ pytest -q
 python -m src.training.train --config configs/smoke_test.yaml
 python -m src.training.train --config configs/nominal.yaml
 python -m src.training.train --config configs/domain_randomization.yaml
+python -m src.training.train --config configs/gpu_enhanced.yaml
 python -m src.evaluation.evaluate --config configs/evaluation.yaml
 python -m src.evaluation.robustness_sweep --config configs/evaluation.yaml
 python -m src.evaluation.worst_case --config configs/evaluation.yaml --budget 24
 python -m src.utils.plotting
 ```
+
+`configs/gpu_enhanced.yaml` is optional and uses `training.device: auto` (CUDA, then MPS, then CPU) with a larger randomized PPO workload. To request a backend explicitly, set `training.device` to `cuda`, `mps`, or `cpu`; unavailable accelerators fall back safely and print a notice. Accelerator availability speeds up neural-network optimization, while MuJoCo environment stepping remains CPU-based.
 
 PPO uses identical MLP, optimizer, reward, and configured environment-step budgets for nominal and randomized policies. The randomized policy samples physical factors per episode and sensor noise/disturbance per observation/control interval. Evaluation uses common episode seeds. The classical controller uses a fixed approximate inverse-kinematics plus PD law with no held-out tuning; it uses joint position/velocity and the target, while learned policies consume the same observation. None receives true perturbed parameters.
 

@@ -1,0 +1,24 @@
+# Optional accelerator-oriented preset. Auto selects CUDA, then Apple MPS, then CPU.
+# This is a larger workload; use the regular configs for low-resource smoke checks.
+seed: 11
+training:
+  device: auto
+  total_timesteps: 500000
+  rollout_steps: 4096
+  batch_size: 512
+  epochs: 10
+  learning_rate: 0.0003
+  eval_interval: 10000
+  checkpoint_dir: results/checkpoints/gpu_enhanced
+environment:
+  episode_steps: 200
+  control_dt: 0.04
+  success_threshold: 0.08
+  randomization: true
+randomization:
+  mass: [0.75, 1.25]
+  friction: [0.5, 1.8]
+  actuator_strength: [0.8, 1.2]
+  delay_steps: [0, 2]
+  sensor_noise: [0.0, 0.02]
+  disturbance_force: [0.0, 0.8]

@@ -7,9 +7,33 @@ from src.controllers.nominal_policy import ActorCritic
 from src.utils.seeds import seed_everything
 
 
+def select_device(requested="auto"):
+    """Choose a supported PyTorch backend, with safe fallback for optional accelerators."""
+    requested = requested.lower()
+    if requested == "auto":
+        if torch.cuda.is_available():
+            return "cuda"
+        if torch.backends.mps.is_available():
+            return "mps"
+        return "cpu"
+    if requested == "cuda":
+        if torch.cuda.is_available():
+            return "cuda"
+        print("CUDA requested but unavailable; falling back to MPS or CPU.", flush=True)
+        return "mps" if torch.backends.mps.is_available() else "cpu"
+    if requested == "mps":
+        if torch.backends.mps.is_available():
+            return "mps"
+        print("MPS requested but unavailable; falling back to CPU.", flush=True)
+        return "cpu"
+    if requested == "cpu":
+        return "cpu"
+    raise ValueError(f"Unsupported training.device {requested!r}; choose auto, cuda, mps, or cpu")
+
+
 def train(config_path):
     cfg = yaml.safe_load(open(config_path)); seed=cfg["seed"]; seed_everything(seed)
-    dev = "mps" if torch.backends.mps.is_available() else "cpu"
+    dev = select_device(cfg.get("training", {}).get("device", "auto"))
     envcfg=cfg["environment"]
     env=ArmReachEnv(**envcfg); model=ActorCritic().to(dev); opt=torch.optim.Adam(model.parameters(), lr=cfg["training"]["learning_rate"])
     tc=cfg["training"]; total=tc["total_timesteps"]; n=tc["rollout_steps"]; batch=tc["batch_size"]; epochs=tc["epochs"]
@@ -38,7 +62,7 @@ def train(config_path):
                 ix=inds[st:st+batch]; d=model.distribution(ot[ix]); newlp=d.log_prob(at[ix]).sum(-1); ratio=(newlp-lpt[ix]).exp(); pg=-torch.minimum(ratio*adt[ix],ratio.clamp(.8,1.2)*adt[ix]).mean(); vloss=((model.critic(ot[ix]).squeeze(-1)-rt[ix])**2).mean(); ent=d.entropy().sum(-1).mean(); loss=pg+.5*vloss-.01*ent
                 opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(),.5); opt.step()
         mean_reward=float(np.mean(rw)); logs.append({"timesteps":step,"mean_rollout_reward":mean_reward})
-        torch.save(model.cpu().state_dict(),out/"policy.pt"); model.to(dev)
+        torch.save({key: value.detach().cpu() for key, value in model.state_dict().items()},out/"policy.pt")
         print(json.dumps(logs[-1]),flush=True)
     with open(out/"training.csv","w",newline="") as f:
         w=csv.DictWriter(f,fieldnames=logs[0].keys()); w.writeheader(); w.writerows(logs)
